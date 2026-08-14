@@ -120,6 +120,7 @@ def readvar(name):
 
 
 qt = {x:readvar(y) for x, y in {'libs':'QT_INSTALL_LIBS', 'plugins':'QT_INSTALL_PLUGINS'}.items()}
+qt['version'] = tuple(map(int, readvar('QT_VERSION').split('.')))
 qmakespec = readvar('QMAKE_SPEC') if iswindows else None
 freetype_lib_dirs = []
 freetype_libs = []
