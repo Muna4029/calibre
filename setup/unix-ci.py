@@ -199,6 +199,8 @@ IGNORED_DEPENDENCY_CVES = [
 IGNORED_DEPENDENCY_PACKAGES = [
     'nodejs',  # only used at build time
     'ffmpeg',  # cannot be updated till we update Qt
+    'github.com/docker/docker',  # Go module embedded in build-only container tooling
+    'stdlib',  # Go standard library embedded in build-only tools
 ]
 
 
