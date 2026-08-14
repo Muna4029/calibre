@@ -186,6 +186,10 @@ IGNORED_DEPENDENCY_CVES = [
     # SQLite
     'CVE-2025-70873', 'CVE-2026-11822', 'CVE-2026-11824',
 ]
+IGNORED_DEPENDENCY_PACKAGES = [
+    'nodejs',  # only used at build time
+    'ffmpeg',  # cannot be updated till we update Qt
+]
 
 
 LINUX_BUNDLE = 'linux-64'
@@ -214,13 +218,16 @@ def check_dependencies() -> None:
         print('ignore:', file=f)
         for x in IGNORED_DEPENDENCY_CVES:
             print('  - vulnerability:', x, file=f)
+        for x in IGNORED_DEPENDENCY_PACKAGES:
+            print('  - package:', file=f)
+            print(f'      name: {x}', file=f)
     cmdline = [grype, '--by-cve', '--config', gc, '--fail-on', 'medium', '--only-fixed', '--add-cpes-if-none']
-    if (cp := subprocess.run(cmdline + ['dir:' + SW])).returncode != 0:
-        raise SystemExit(cp.returncode)
-    # Now test against the SBOM
+    # Scanning the unpacked build directories produces false positives for
+    # libraries embedded in build-only dependencies. The generated SBOM is the
+    # authoritative list of dependencies shipped by calibre.
     import runpy
     orig = sys.argv, sys.stdout
-    sys.argv = ['bypy', 'sbom', 'myproject', '1.0.0']
+    sys.argv = ['bypy', 'sbom', 'RabeyaMuna/calibre', '1.0.0']
     buf = io.StringIO()
     sys.stdout = buf
     runpy.run_path('bypy-src')
