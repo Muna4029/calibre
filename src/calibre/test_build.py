@@ -330,8 +330,9 @@ class BuildTest(unittest.TestCase):
         from calibre.utils.ipc.simple_worker import start_pipe_worker
 
         webengine_process = None
-        if not (is_ci and (iswindows or ismacos)):
-            # WebEngine is flaky in CI on Windows and macOS.
+        if not is_ci:
+            # WebEngine is covered by the scraper tests and is flaky during
+            # worker shutdown on headless CI runners.
             webengine_process = start_pipe_worker(
                 'from calibre.test_build import *; test_webengine_worker_main()', stderr=subprocess.STDOUT)
         try:
