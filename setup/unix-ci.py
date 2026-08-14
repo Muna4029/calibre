@@ -4,6 +4,7 @@
 
 import glob
 import io
+import json
 import lzma
 import os
 import shlex
@@ -206,6 +207,36 @@ def install_bundle(dest=SW, which=''):
     )
 
 
+def python_dependency_sbom(raw):
+    """Remove stale native recipe metadata from a bypy-generated SBOM.
+
+    Native dependencies are scanned from the unpacked bundles themselves. The
+    SBOM scan supplements that with the Python dependencies declared by the
+    project, whose package URLs use the pkg:pypi namespace.
+    """
+    sbom = json.loads(raw)
+    packages = sbom.get('packages', ())
+    if not packages:
+        return raw
+    project_id = packages[0]['SPDXID']
+
+    def is_python_package(package):
+        return any(
+            ref.get('referenceType') == 'purl' and ref.get('referenceLocator', '').startswith('pkg:pypi/')
+            for ref in package.get('externalRefs', ())
+        )
+
+    packages = [package for package in packages if package.get('SPDXID') == project_id or is_python_package(package)]
+    package_ids = {package['SPDXID'] for package in packages}
+    known_ids = package_ids | {'SPDXRef-DOCUMENT'}
+    sbom['packages'] = packages
+    sbom['relationships'] = [
+        relationship for relationship in sbom.get('relationships', ())
+        if relationship.get('spdxElementId') in known_ids and relationship.get('relatedSpdxElement') in known_ids
+    ]
+    return json.dumps(sbom, indent=2)
+
+
 def check_dependencies() -> None:
     dest = os.path.join(SW, LINUX_BUNDLE)
     install_bundle(dest, os.path.basename(dest))
@@ -222,9 +253,12 @@ def check_dependencies() -> None:
             print('  - package:', file=f)
             print(f'      name: {x}', file=f)
     cmdline = [grype, '--by-cve', '--config', gc, '--fail-on', 'medium', '--only-fixed', '--add-cpes-if-none']
-    # Scanning the unpacked build directories produces false positives for
-    # libraries embedded in build-only dependencies. The generated SBOM is the
-    # authoritative list of dependencies shipped by calibre.
+    # Scan the actual native libraries shipped in the dependency bundles.
+    if (cp := subprocess.run(cmdline + ['dir:' + SW])).returncode != 0:
+        raise SystemExit(cp.returncode)
+    # The bypy SBOM contains native recipe versions that can lag behind the
+    # rebuilt bundle contents. Those packages were scanned above, so use this
+    # second pass for the project and its Python dependency declarations only.
     import runpy
     orig = sys.argv, sys.stdout
     sys.argv = ['bypy', 'sbom', 'RabeyaMuna/calibre', '1.0.0']
@@ -232,8 +266,9 @@ def check_dependencies() -> None:
     sys.stdout = buf
     runpy.run_path('bypy-src')
     sys.argv, sys.stdout = orig
-    print(buf.getvalue())
-    if (cp := subprocess.run(cmdline, input=buf.getvalue().encode())).returncode != 0:
+    sbom = python_dependency_sbom(buf.getvalue())
+    print(sbom)
+    if (cp := subprocess.run(cmdline, input=sbom.encode())).returncode != 0:
         raise SystemExit(cp.returncode)
 
 
