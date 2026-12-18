@@ -57,7 +57,7 @@ jobs:
       run: setup/arch-ci.sh
 
     - name: Bootstrap calibre
-      run: runuser -u ci -- python setup.py bootstrap --ephemeral --debug
+      run: runuser -u ci -- python setup.py bootstrap --ephemeral --debug 
         --sanitize
 
     - name: Test calibre
